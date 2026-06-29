@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TinyLlama — Local AI</title>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&family=Inter:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #F7F5F0;
+      --surface:   #FFFFFF;
+      --border:    #DDD9D0;
+      --ink:       #1A1814;
+      --ink-muted: #6B6660;
+      --accent:    #2C5F8A;
+      --accent-lt: #EAF1F8;
+      --user-bg:   #2C5F8A;
+      --user-fg:   #FFFFFF;
+      --model-bg:  #FFFFFF;
+      --model-fg:  #1A1814;
+      --radius:    10px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      font-family: 'Inter', sans-serif;
+      color: var(--ink);
+    }
+
+    /* ── Layout ── */
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 24px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-mark svg { display: block; }
+
+    .header-text h1 {
+      font-family: 'Lora', serif;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .header-text p {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+
+    .status-dot {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4CAF50;
+    }
+
+    /* ── Chat window ── */
+    #chat-window {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      scroll-behavior: smooth;
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      padding: 40px 20px;
+    }
+
+    .empty-state .big-icon {
+      font-size: 40px;
+      margin-bottom: 16px;
+    }
+
+    .empty-state h2 {
+      font-family: 'Lora', serif;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+      color: var(--ink-muted);
+      line-height: 1.6;
+      max-width: 320px;
+    }
+
+    .suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    .suggestion-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 7px 14px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .suggestion-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* ── Message rows ── */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.model { align-items: flex-start; }
+
+    .msg-label {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      padding: 0 4px;
+    }
+
+    .bubble {
+      max-width: 78%;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 14.5px;
+      line-height: 1.65;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .msg-row.user .bubble {
+      background: var(--user-bg);
+      color: var(--user-fg);
+      border-bottom-right-radius: 3px;
+    }
+
+    .msg-row.model .bubble {
+      background: var(--model-bg);
+      color: var(--model-fg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 3px;
+    }
+
+    /* typing cursor */
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      background: var(--ink-muted);
+      margin-left: 2px;
+      vertical-align: middle;
+      animation: blink 0.9s step-end infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+
+    /* ── Input bar ── */
+    .input-bar {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 16px 24px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    #user-input {
+      flex: 1;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      color: var(--ink);
+      background: var(--bg);
+      outline: none;
+      line-height: 1.5;
+      max-height: 140px;
+      transition: border-color 0.15s;
+    }
+
+    #user-input:focus { border-color: var(--accent); }
+    #user-input::placeholder { color: var(--ink-muted); }
+
+    #send-btn {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      background: var(--accent);
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.15s;
+    }
+
+    #send-btn:hover { opacity: 0.88; }
+    #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .hint {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    /* scrollbar */
+    #chat-window::-webkit-scrollbar { width: 5px; }
+    #chat-window::-webkit-scrollbar-track { background: transparent; }
+    #chat-window::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Header -->
+  <header>
+    <div class="logo-mark">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+        <circle cx="10" cy="7" r="3.5" fill="white"/>
+        <path d="M3 17c0-3.866 3.134-7 7-7s7 3.134 7 7" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="header-text">
+      <h1>TinyLlama Chat</h1>
+      <p>Fine-tuned · Running locally on your RTX 4060</p>
+    </div>
+    <div class="status-dot">
+      <span class="dot"></span>
+      <span>Online</span>
+    </div>
+  </header>
+
+  <!-- Chat window -->
+  <div id="chat-window">
+    <div class="empty-state" id="empty-state">
+      <div class="big-icon">💬</div>
+      <h2>Start a conversation</h2>
+      <p>Your fine-tuned model is ready. Ask it anything — it's running entirely on your machine.</p>
+      <div class="suggestions">
+        <div class="suggestion-chip" onclick="fillInput('Tell me something interesting about space')">Tell me about space</div>
+        <div class="suggestion-chip" onclick="fillInput('Write a short poem about rain')">Write a poem</div>
+        <div class="suggestion-chip" onclick="fillInput('Explain what machine learning is in simple terms')">Explain ML simply</div>
+        <div class="suggestion-chip" onclick="fillInput('Give me 3 productivity tips')">Productivity tips</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input bar -->
+  <div class="input-bar">
+    <div class="input-row">
+      <textarea
+        id="user-input"
+        placeholder="Type a message…"
+        rows="1"
+      ></textarea>
+      <button id="send-btn" onclick="sendMessage()">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M2 9L16 9M16 9L10 3M16 9L10 15" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <p class="hint">Press Enter to send · Shift+Enter for new line</p>
+  </div>
+
+</div>
+
+<script>
+  const chatWindow = document.getElementById('chat-window');
+  const inputEl    = document.getElementById('user-input');
+  const sendBtn    = document.getElementById('send-btn');
+  const emptyState = document.getElementById('empty-state');
+  let   isGenerating = false;
+
+  // Conversation memory — kept on the frontend, sent with every request
+  let conversationHistory = [];
+
+  // Auto-resize textarea
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 140) + 'px';
+  });
+
+  // Enter to send
+  inputEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!isGenerating) sendMessage();
+    }
+  });
+
+  function fillInput(text) {
+    inputEl.value = text;
+    inputEl.focus();
+  }
+
+  function addMessage(role, text = '') {
+    if (emptyState) emptyState.style.display = 'none';
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.textContent = role === 'user' ? 'You' : 'Model';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+
+    row.appendChild(label);
+    row.appendChild(bubble);
+    chatWindow.appendChild(row);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return bubble;
+  }
+
+  async function sendMessage() {
+    const msg = inputEl.value.trim();
+    if (!msg || isGenerating) return;
+
+    // Reset input
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+
+    // Show user message
+    addMessage('user', msg);
+
+    // Prepare model bubble with cursor
+    const modelBubble = addMessage('model', '');
+    const cursor = document.createElement('span');
+    cursor.className = 'cursor';
+    modelBubble.appendChild(cursor);
+
+    isGenerating = true;
+    sendBtn.disabled = true;
+    let fullText = '';
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: msg, history: conversationHistory }),
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (payload === '[DONE]') break;
+
+          try {
+            const { token } = JSON.parse(payload);
+            fullText += token;
+            modelBubble.textContent = fullText;
+            modelBubble.appendChild(cursor);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+          } catch {}
+        }
+      }
+    } catch (err) {
+      modelBubble.textContent = '⚠️ Error — make sure the server is running.';
+    }
+
+    // Save this turn to memory
+    if (fullText) {
+      conversationHistory.push({ role: 'user',  content: msg });
+      conversationHistory.push({ role: 'model', content: fullText });
+    }
+
+    // Remove cursor when done
+    cursor.remove();
+    isGenerating = false;
+    sendBtn.disabled = false;
+    inputEl.focus();
+  }
+</script>
+</body>
+</html>
